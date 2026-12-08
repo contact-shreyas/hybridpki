@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image (Debian trixie, OpenSSL 3.5)
+        run: docker build -t hybridpki .
+      - name: OpenSSL has ML-DSA and X25519MLKEM768
+        run: |
+          docker run --rm hybridpki sh -c 'openssl version && openssl list -signature-algorithms | grep -q ML-DSA-65 && openssl list -tls-groups | grep -q X25519MLKEM768'
+      - name: Unit + API tests
+        run: docker run --rm hybridpki pytest -q
+
+  demo:
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - name: End-to-end mTLS + revocation demo
+        run: bash demo/run_demo.sh
+      - name: Assert PQC handshake and revocation behaviour
+        run: |
+          grep -q "Negotiated TLS1.3 group: X25519MLKEM768" docs/demo-output.txt
+          grep -q "Signature type: mldsa65" docs/demo-output.txt
+          grep -q "verify=SUCCESS" docs/demo-output.txt
+          grep -q "400 The SSL certificate error" docs/demo-output.txt
+      - name: Stop lab
+        if: always()
+        run: docker compose --profile tools down -v

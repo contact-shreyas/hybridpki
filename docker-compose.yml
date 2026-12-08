@@ -1,0 +1,58 @@
+x-hybridpki: &hybridpki
+  build: .
+  image: hybridpki:local
+  environment:
+    DATA_DIR: /data
+    CRL_BASE_URL: http://api:8000
+
+services:
+  # One-shot job: creates both CA hierarchies (if missing) and issues the lab's
+  # server/client certificates into ./demo/out
+  init:
+    <<: *hybridpki
+    command: ["python", "-m", "demo.init_demo", "--out", "/demo-out"]
+    volumes:
+      - pki-data:/data
+      - ./demo/out:/demo-out
+
+  api:
+    <<: *hybridpki
+    depends_on:
+      init:
+        condition: service_completed_successfully
+    volumes:
+      - pki-data:/data
+    ports:
+      - "${API_PORT:-8800}:8000"   # host port configurable: API_PORT=9000 docker compose up
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "http://localhost:8000/health"]
+      interval: 2s
+      retries: 15
+
+  # nginx (OpenSSL 3.5): 8443 = ML-DSA + X25519MLKEM768, 8444 = ECDSA + X25519
+  lab:
+    build: demo/nginx
+    depends_on:
+      init:
+        condition: service_completed_successfully
+    volumes:
+      - ./demo/out:/certs:ro
+    ports:
+      - "8443:8443"
+      - "8444:8444"
+    healthcheck:
+      test: ["CMD-SHELL", "nginx -t 2>/dev/null"]
+      interval: 2s
+      retries: 15
+
+  # Tooling container on the same network: demo client and benchmark.
+  client:
+    <<: *hybridpki
+    profiles: ["tools"]
+    volumes:
+      - ./demo/out:/demo-out
+      - ./bench:/app/bench
+      - ./docs:/app/docs
+
+volumes:
+  pki-data:

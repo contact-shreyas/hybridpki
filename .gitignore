@@ -1,0 +1,9 @@
+# CA state and issued keys are generated at runtime and must never be committed
+data/
+demo/out/
+*.key
+*.db
+
+__pycache__/
+.pytest_cache/
+.venv/

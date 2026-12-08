@@ -1,0 +1,10 @@
+[project]
+name = "hybridpki"
+version = "0.1.0"
+description = "Two-tier private CA issuing classical (ECDSA) and post-quantum (ML-DSA) certificates"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
