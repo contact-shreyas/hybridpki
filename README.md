@@ -41,14 +41,38 @@ Requires Docker.
 
 ```bash
 git clone https://github.com/contact-shreyas/hybridpki && cd hybridpki
-make up        # API on http://localhost:8800/docs, mTLS lab on :8443 (PQC) and :8444 (classical)
-make demo      # clean end-to-end run, output saved to docs/demo-output.txt
-make test      # 26 tests inside the OpenSSL 3.5 image
-make bench     # writes bench/results.md
+make demo      # clean end-to-end run (lab stays up), output saved to docs/demo-output.txt
+make seed      # optional: sample certificates, a renewal and revocations for the dashboard
+open http://localhost:8800          # dashboard   (API docs: http://localhost:8800/docs)
+make test      # 31 tests inside the OpenSSL 3.5 image
+make bench     # writes bench/results.md + results.json (shown in the dashboard)
 ```
 
 Without `make`, run `docker compose up -d --build --wait api lab` and `bash demo/run_demo.sh`.
 Set `API_PORT=9000` if port 8800 is taken.
+
+## Dashboard
+
+A built-in web console (plain HTML/JS served by the API, no build step, light and dark themes) covers the whole
+lifecycle:
+
+| View | What it shows |
+|---|---|
+| **Overview** | Share of valid certificates that are post-quantum, status and family breakdown, both CA hierarchies (key type, DER size, expiry), recent activity |
+| **Certificates** | Searchable inventory filtered by family and status, with view / download / renew / revoke actions |
+| **Issue** | Server-side key generation or CSR upload, with certificate, chain and key downloads |
+| **Revocation** | Parsed CRLs per issuing CA (number, update times, entries with reasons) and CRL/chain downloads |
+| **Lab & benchmark** | **Live** handshake against both nginx endpoints (negotiated group, server signature, whether the demo client certificate is accepted or rejected), plus the benchmark charts |
+| **Activity** | Audit trail of every issuance, renewal and revocation |
+
+![HybridPKI dashboard overview](docs/img/overview.png)
+
+<details><summary>More screenshots</summary>
+
+![Certificate inventory](docs/img/certificates.png)
+![Live lab status and benchmark](docs/img/lab.png)
+
+</details>
 
 ## Demo output (real run, [`docs/demo-output.txt`](docs/demo-output.txt))
 
@@ -86,20 +110,23 @@ OpenSSL 3.5.10, x86_64, Docker. Speed figures are single-threaded `openssl speed
 
 | Algorithm | Public key (B) | Signature (B) | Self-signed cert (B) | Sign ops/s | Verify ops/s |
 |---|---:|---:|---:|---:|---:|
-| RSA-2048 | 294 | 256 | 773 | 2,162 | 72,480 |
-| ECDSA P-256 | 91 | 71 | 378 | 57,342 | 18,027 |
-| **ML-DSA-65** | **1,974** | **3,309** | **5,502** | 1,558 | 7,975 |
+| RSA-2048 | 294 | 256 | 773 | 2,169 | 71,147 |
+| ECDSA P-256 | 91 | 72 | 377 | 57,691 | 18,023 |
+| **ML-DSA-65** | **1,974** | **3,309** | **5,502** | 1,549 | 8,067 |
 
-| mTLS endpoint | Chain | Key exchange | Avg full handshake |
+| mTLS endpoint | Chain | Key exchange | Median full handshake |
 |---|---|---|---:|
-| :8444 classical | ECDSA P-256 | X25519 | 2.24 ms |
-| :8443 post-quantum | ML-DSA-65 | X25519MLKEM768 | 2.97 ms |
+| :8444 classical | ECDSA P-256 | X25519 | 1.43 ms |
+| :8443 post-quantum | ML-DSA-65 | X25519MLKEM768 | 2.91 ms |
+
+Handshake times are the median of 7 alternating 2-second rounds, so background load hits both endpoints equally
+(each round is listed in `bench/results.md`).
 
 What the numbers mean:
-- **Size, not speed, is the main cost.** An ML-DSA-65 signature is 47× an ECDSA one and a certificate is about 15× larger.
+- **Size, not speed, is the main cost.** An ML-DSA-65 signature is 46× an ECDSA one and a certificate is about 15× larger.
   A TLS chain sends several of them, which is why certificate size matters for constrained links and why
   research such as KEMTLS and Merkle Tree Certificates exists.
-- **Verification stays fast** (about 8k/s on one core), and the full post-quantum handshake costs **+0.73 ms** on loopback.
+- **Verification stays fast** (about 8k/s on one core), and the full post-quantum handshake costs **+1.5 ms** on loopback.
 - On real networks, the larger certificates in the first flight can add round trips. That is not visible on loopback.
 
 ## API
@@ -115,6 +142,10 @@ Interactive docs are at `http://localhost:8800/docs`.
 | `POST` | `/certs/{serial}/revoke` | `{reason: keyCompromise\|superseded\|...}` |
 | `GET` | `/crl/{family}`, `/crl/{family}/root` | Issuing-CA and root CRLs (PEM) |
 | `GET` | `/ca/{family}/chain`, `/ca/{family}/root` | Trust material |
+| `GET` | `/crl/{family}/entries` | Parsed CRL (JSON) |
+| `GET` | `/api/stats`, `/api/events`, `/api/ca` | Dashboard data: counts, audit trail, CA details |
+| `GET` | `/api/lab` | Live handshake + mTLS check against the nginx lab |
+| `GET` | `/api/bench` | Latest benchmark results |
 
 Issuing an ML-DSA certificate from your own CSR, so the key never leaves your machine (needs OpenSSL 3.5+):
 
@@ -155,14 +186,14 @@ This is a lab: the API has no authentication, CA keys are unencrypted on a Docke
 
 ## Tests
 
-`make test` runs 26 pytest tests inside the OpenSSL 3.5 image. They cover:
+`make test` runs 31 pytest tests inside the OpenSSL 3.5 image. They cover:
 - both hierarchies verifying
 - CSR issuance and key-type policy
 - tampered CSRs
 - injection attempts in subject and SAN fields
 - revocation showing up in CRLs and failing `openssl verify -crl_check`
 - renewal semantics
-- every API endpoint
+- every API endpoint, including the dashboard data (stats, audit trail, parsed CRLs, CA details)
 
 CI also runs the full demo and checks the hybrid group, the ML-DSA signature and both rejections.
 

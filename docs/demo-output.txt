@@ -1,4 +1,4 @@
-# HybridPKI mTLS demo - captured 2026-12-08 09:00 UTC
+# HybridPKI mTLS demo - captured 2026-12-08 09:19 UTC
 
 ===== 1. PQC endpoint (:8443) - TLS handshake (openssl s_client -brief) =====
 Protocol version: TLSv1.3
@@ -27,8 +27,8 @@ classical endpoint | client=O=HybridPKI Lab,CN=demo-client-classical | verify=SU
 ===== 5. PQC endpoint without a client certificate -> must be rejected =====
 HTTP status: 400
 
-===== 6. Revoke the PQC client certificate (470E2C1EFC6DB276) through the API =====
-{"serial":"470E2C1EFC6DB276","family":"pqc","profile":"client","subject":"O=HybridPKI Lab,CN=demo-client-pqc","sans":[],"public_key_alg":"ML-DSA-65","signature_alg":"ML-DSA-65","not_before":"2026-12-08T09:00:42+00:00","not_after":"2027-03-08T09:00:42+00:00","status":"revoked","revoked_at":"2026-12-08T09:00:48.309742+00:00","revocation_reason":"keyCompromise","replaced_by":null}
+===== 6. Revoke the PQC client certificate (609E402A4D984307) through the API =====
+{"serial":"609E402A4D984307","family":"pqc","profile":"client","subject":"O=HybridPKI Lab,CN=demo-client-pqc","sans":[],"public_key_alg":"ML-DSA-65","signature_alg":"ML-DSA-65","not_before":"2026-12-08T09:18:59+00:00","not_after":"2027-03-08T09:18:59+00:00","status":"revoked","revoked_at":"2026-12-08T09:19:07.318717+00:00","revocation_reason":"keyCompromise","replaced_by":null}
 
 ===== 7. PQC endpoint with the REVOKED client certificate -> must be rejected =====
 HTTP status: 400

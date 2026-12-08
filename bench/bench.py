@@ -14,9 +14,11 @@ Run inside the compose network:
 from __future__ import annotations
 
 import argparse
+import json
 import platform
 import re
 import socket
+import statistics
 import subprocess
 import tempfile
 from datetime import datetime, timezone
@@ -84,6 +86,7 @@ def main() -> None:
     ap.add_argument("--out", type=Path, default=Path("bench/results.md"))
     ap.add_argument("--seconds", type=int, default=3)
     ap.add_argument("--certs", type=Path, default=Path("/demo-out"))
+    ap.add_argument("--rounds", type=int, default=7, help="alternating handshake rounds (median is reported)")
     args = ap.parse_args()
 
     rows = {}
@@ -118,10 +121,30 @@ def main() -> None:
         f"signing at {mldsa['sign'] / ecdsa['sign']:.2f}x.",
     ]
 
+    data = {
+        "measured_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "openssl": ossl("version").decode().strip(),
+        "platform": f"{platform.machine()} (Docker, Linux {platform.release()})",
+        "speed_seconds": args.seconds,
+        "algorithms": [{"name": n, "public_key_bytes": r["pub"], "signature_bytes": r["sig"], "cert_bytes": r["cert"],
+                        "sign_per_s": round(r["sign"]), "verify_per_s": round(r["verify"])} for n, r in rows.items()],
+        "handshakes": [],
+    }
+
     if lab_up():
-        hs_c = handshake_ms(8444, "classical", args.certs, args.seconds)
-        hs_p = handshake_ms(8443, "pqc", args.certs, args.seconds)
+        # Alternate the two endpoints over several rounds and take the median, so background
+        # load on the host hits both sides equally instead of skewing one measurement.
+        rounds_c, rounds_p = [], []
+        for _ in range(args.rounds):
+            rounds_c.append(handshake_ms(8444, "classical", args.certs, 2))
+            rounds_p.append(handshake_ms(8443, "pqc", args.certs, 2))
+        hs_c, hs_p = statistics.median(rounds_c), statistics.median(rounds_p)
+        data["handshake_rounds"] = {"classical_ms": [round(x, 2) for x in rounds_c], "pqc_ms": [round(x, 2) for x in rounds_p]}
         print(f"handshake classical={hs_c:.2f}ms pqc={hs_p:.2f}ms")
+        data["handshakes"] = [
+            {"endpoint": ":8444 classical", "chain": "ECDSA P-256", "key_exchange": "X25519", "ms": round(hs_c, 2)},
+            {"endpoint": ":8443 post-quantum", "chain": "ML-DSA-65", "key_exchange": "X25519MLKEM768", "ms": round(hs_p, 2)},
+        ]
         lines += [
             "",
             "## Full mutual-TLS handshake (nginx lab, container-to-container)",
@@ -132,15 +155,19 @@ def main() -> None:
             f"| :8443 post-quantum | ML-DSA-65 | X25519MLKEM768 | {hs_p:.2f} |",
             "",
             f"Hybrid post-quantum handshake overhead: **{hs_p - hs_c:+.2f} ms** per new connection "
-            f"({(hs_p / hs_c - 1) * 100:+.0f}%). Measured with `openssl s_time -new` (no session resumption), "
-            "both ends on the same Docker host, so network latency is near zero and this isolates crypto + message-size cost.",
+            f"({(hs_p / hs_c - 1) * 100:+.0f}%). Median of {args.rounds} alternating 2-second rounds of "
+            "`openssl s_time -new` (no session resumption), both ends on the same Docker host, so network latency is "
+            "near zero and this isolates crypto + message-size cost.",
+            "",
+            f"Rounds (ms), classical: {', '.join(f'{x:.2f}' for x in rounds_c)}; post-quantum: {', '.join(f'{x:.2f}' for x in rounds_p)}",
         ]
     else:
         lines += ["", "_Handshake benchmark skipped: nginx lab not reachable._"]
 
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text("\n".join(lines) + "\n")
-    print(f"wrote {args.out}")
+    args.out.with_suffix(".json").write_text(json.dumps(data, indent=2) + "\n")   # read by the dashboard
+    print(f"wrote {args.out} and {args.out.with_suffix('.json')}")
 
 
 if __name__ == "__main__":

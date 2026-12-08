@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HybridPKI Console</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%232a78d6'/><text x='16' y='21' font-size='13' font-family='sans-serif' font-weight='800' text-anchor='middle' fill='white'>PKI</text></svg>">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="top-inner">
+    <div class="brand"><div class="brand-mark">PKI</div><div>HybridPKI <small>classical + post-quantum CA</small></div></div>
+    <nav class="tabs" role="tablist" aria-label="Sections">
+      <button role="tab" data-view="overview" aria-selected="true">Overview</button>
+      <button role="tab" data-view="certs">Certificates</button>
+      <button role="tab" data-view="issue">Issue</button>
+      <button role="tab" data-view="crl">Revocation</button>
+      <button role="tab" data-view="lab">Lab &amp; benchmark</button>
+      <button role="tab" data-view="activity">Activity</button>
+    </nav>
+    <div class="top-actions">
+      <a class="btn sm" href="/docs" target="_blank" rel="noopener">API docs</a>
+      <button class="icon-btn" id="theme" title="Toggle theme" aria-label="Toggle theme">◐</button>
+    </div>
+  </div>
+</header>
+
+<main>
+  <!-- ============================== OVERVIEW ============================== -->
+  <section class="view active" id="view-overview">
+    <div class="page-head">
+      <div><h1>Overview</h1><p>Two certificate hierarchies, one inventory. <span id="ov-openssl" class="hint"></span></p></div>
+      <button class="btn sm" data-refresh>↻ Refresh</button>
+    </div>
+
+    <div class="card">
+      <div class="hero">
+        <div class="hero-figure" id="ov-hero">–</div>
+        <div class="hero-text">
+          <div class="verdict">of valid certificates are post-quantum (ML-DSA-65)</div>
+          <p id="ov-hero-sub">Loading…</p>
+          <div class="meter mt" aria-hidden="true"><span id="ov-meter" style="width:0"></span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="grid g-5 mt" id="ov-tiles"></div>
+
+    <div class="grid g-2 mt">
+      <div class="card">
+        <div class="card-head"><h2>Certificate status</h2><p>all issued certificates</p></div>
+        <div id="ov-status"></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>Valid certificates by family</h2><p>classical vs post-quantum</p></div>
+        <div id="ov-family"></div>
+      </div>
+    </div>
+
+    <div class="grid g-2 mt">
+      <div class="card">
+        <div class="card-head"><h2>CA hierarchy</h2><p>root → issuing CA, per family</p></div>
+        <div id="ov-tree" class="stack"></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>Recent activity</h2><a href="#activity" data-goto="activity">View all</a></div>
+        <ul class="timeline" id="ov-activity"></ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================== CERTIFICATES ============================== -->
+  <section class="view" id="view-certs">
+    <div class="page-head">
+      <div><h1>Certificates</h1><p>Inventory of every certificate the issuing CAs have signed.</p></div>
+      <button class="btn primary" data-goto="issue">+ Issue certificate</button>
+    </div>
+    <div class="filters">
+      <input type="search" id="cf-search" placeholder="Search subject, serial, SAN…" aria-label="Search certificates">
+      <div class="seg" id="cf-family" aria-label="Family">
+        <button aria-pressed="true" data-v="">All families</button><button aria-pressed="false" data-v="classical">Classical</button><button aria-pressed="false" data-v="pqc">Post-quantum</button>
+      </div>
+      <div class="seg" id="cf-status" aria-label="Status">
+        <button aria-pressed="true" data-v="">Any status</button><button aria-pressed="false" data-v="valid">Valid</button><button aria-pressed="false" data-v="revoked">Revoked</button><button aria-pressed="false" data-v="superseded">Superseded</button>
+      </div>
+      <span class="spacer"></span><span class="hint" id="cf-count"></span>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Subject</th><th>Family</th><th>Profile</th><th>Algorithm</th><th>Expires</th><th>Status</th><th></th></tr></thead>
+        <tbody id="cert-rows"><tr><td colspan="7" class="empty-state">Loading…</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ============================== ISSUE ============================== -->
+  <section class="view" id="view-issue">
+    <div class="page-head"><div><h1>Issue a certificate</h1><p>Signed by the family's issuing CA. Use a CSR to keep the private key on your machine.</p></div></div>
+    <div class="grid g-2">
+      <form class="card stack" id="issue-form">
+        <div class="grid g-2">
+          <label class="field">Family
+            <select name="family"><option value="pqc">Post-quantum (ML-DSA-65)</option><option value="classical">Classical (ECDSA P-256)</option></select>
+          </label>
+          <label class="field">Profile
+            <select name="profile"><option value="server">Server (serverAuth)</option><option value="client">Client (clientAuth)</option></select>
+          </label>
+        </div>
+        <div class="seg" id="issue-mode" aria-label="Key source">
+          <button type="button" aria-pressed="true" data-v="keygen">Generate key on server</button><button type="button" aria-pressed="false" data-v="csr">I have a CSR</button>
+        </div>
+        <label class="field" id="f-cn">Common name <input name="common_name" placeholder="api.internal" autocomplete="off"></label>
+        <label class="field" id="f-csr" hidden>CSR (PEM) <span class="hint">The CA checks the CSR signature and that its key type matches the family.</span>
+          <textarea name="csr_pem" rows="8" placeholder="-----BEGIN CERTIFICATE REQUEST-----"></textarea>
+        </label>
+        <label class="field">Subject alternative names <span class="hint">comma-separated DNS names or IPs (required for server certificates)</span>
+          <input name="sans" placeholder="api.internal, 10.0.0.5" autocomplete="off">
+        </label>
+        <label class="field">Validity (days) <input name="days" type="number" min="1" max="398" value="90"></label>
+        <div class="row"><button class="btn primary" type="submit" id="issue-btn">Issue certificate</button><span class="hint" id="issue-msg"></span></div>
+      </form>
+      <div class="card" id="issue-result">
+        <div class="empty-state">The issued certificate, its chain and (for server-side keys) the private key appear here.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================== CRL ============================== -->
+  <section class="view" id="view-crl">
+    <div class="page-head"><div><h1>Revocation</h1><p>Certificate revocation lists, regenerated by OpenSSL on every revocation.</p></div></div>
+    <div class="grid g-2" id="crl-cards"></div>
+  </section>
+
+  <!-- ============================== LAB ============================== -->
+  <section class="view" id="view-lab">
+    <div class="page-head">
+      <div><h1>Lab &amp; benchmark</h1><p>Live mutual-TLS checks against the nginx lab, and measured cost of ML-DSA.</p></div>
+      <button class="btn sm" id="lab-refresh">↻ Re-run live check</button>
+    </div>
+    <div class="grid g-2" id="lab-cards"></div>
+    <h2 class="mt-l">Benchmark <span class="hint" id="bench-meta"></span></h2>
+    <div class="grid g-3 mt" id="bench-charts"></div>
+    <div class="grid g-3 mt" id="bench-charts-2"></div>
+    <div class="table-wrap mt" id="bench-table"></div>
+  </section>
+
+  <!-- ============================== ACTIVITY ============================== -->
+  <section class="view" id="view-activity">
+    <div class="page-head"><div><h1>Activity</h1><p>Audit trail of issuance, renewal and revocation.</p></div></div>
+    <div class="card"><ul class="timeline" id="activity-list"></ul></div>
+  </section>
+</main>
+
+<dialog id="dlg">
+  <div class="dlg-head"><h2 id="dlg-title">Certificate</h2><button class="icon-btn" data-close aria-label="Close">✕</button></div>
+  <div class="dlg-body" id="dlg-body"></div>
+  <div class="dlg-foot" id="dlg-foot"></div>
+</dialog>
+<div class="toast" id="toast" role="status"></div>
+
+<script src="charts.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

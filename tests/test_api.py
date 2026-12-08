@@ -80,3 +80,49 @@ def test_not_found(client):
 def test_ca_endpoints(client):
     assert client.get("/ca/pqc/chain").text.count("BEGIN CERTIFICATE") == 2
     assert client.get("/ca/classical/root").text.count("BEGIN CERTIFICATE") == 1
+
+
+def test_dashboard_is_served(client):
+    r = client.get("/", follow_redirects=False)
+    assert r.status_code in (302, 307) and r.headers["location"] == "/ui/"
+    page = client.get("/ui/")
+    assert page.status_code == 200 and "HybridPKI" in page.text
+    assert client.get("/ui/app.js").status_code == 200
+
+
+def test_stats_and_events(client):
+    before = client.get("/api/stats").json()
+    c = client.post("/certs", json={"family": "pqc", "profile": "client", "common_name": "stats-check"}).json()
+    client.post(f"/certs/{c['serial']}/revoke", json={"reason": "superseded"})
+    after = client.get("/api/stats").json()
+    assert after["total"] == before["total"] + 1
+    assert after["by_status"]["revoked"] == before["by_status"]["revoked"] + 1
+    assert set(after) >= {"by_family", "by_algorithm", "expiring_soon", "pqc_share_of_valid"}
+
+    kinds = [(e["kind"], e["serial"]) for e in client.get("/api/events", params={"limit": 5}).json()]
+    assert ("revoked", c["serial"]) in kinds and ("issued", c["serial"]) in kinds
+
+
+def test_ca_info(client):
+    ca = client.get("/api/ca").json()
+    assert ca["pqc"]["root"]["public_key_alg"] == "ML-DSA-65"
+    assert ca["pqc"]["intermediate"]["signature_alg"] == "ML-DSA-65"
+    assert ca["classical"]["root"]["public_key_alg"] == "id-ecPublicKey"
+    assert ca["pqc"]["quantum_safe"] is True and ca["classical"]["quantum_safe"] is False
+    assert ca["pqc"]["root"]["cert_size_der"] > ca["classical"]["root"]["cert_size_der"]
+
+
+def test_crl_entries_parsed(client):
+    c = client.post("/certs", json={"family": "classical", "profile": "client", "common_name": "crl-entry"}).json()
+    client.post(f"/certs/{c['serial']}/revoke", json={"reason": "keyCompromise"})
+    crl = client.get("/crl/classical/entries").json()
+    entry = next(e for e in crl["entries"] if e["serial"] == c["serial"])
+    assert entry["reason"] == "Key Compromise"
+    assert crl["signature_algorithm"] == "ecdsa-with-SHA256"
+    assert crl["next_update"]
+
+
+def test_lab_and_bench_degrade_gracefully(client, monkeypatch):
+    monkeypatch.delenv("LAB_HOST", raising=False)
+    assert client.get("/api/lab").json()["available"] is False
+    assert "available" in client.get("/api/bench").json()

@@ -5,15 +5,18 @@ Run:  uvicorn api.main:app --host 0.0.0.0 --port 8000
 
 from __future__ import annotations
 
+import json
 import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Query, Response
+from fastapi.responses import RedirectResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from pki import __version__, openssl
+from pki import __version__, lab, openssl
 from pki.profiles import REVOCATION_REASONS
 from pki.service import PKIService
 
@@ -128,3 +131,52 @@ def chain(family: Family):
 @app.get("/ca/{family}/root")
 def root(family: Family):
     return Response(pki().root(family), media_type="application/x-pem-file")
+
+
+# ---------------------------------------------------------------------------
+# Dashboard support
+# ---------------------------------------------------------------------------
+ROOT = Path(__file__).resolve().parent.parent
+BENCH_FILE = Path(os.environ.get("BENCH_FILE", ROOT / "bench" / "results.json"))
+
+
+@app.get("/api/stats")
+def stats():
+    return pki().store.stats()
+
+
+@app.get("/api/events")
+def events(limit: int = Query(50, ge=1, le=500)):
+    return pki().store.events(limit)
+
+
+@app.get("/api/ca")
+def ca_info():
+    return pki().ca_info()
+
+
+@app.get("/crl/{family}/entries")
+def crl_entries(family: Family):
+    """Current issuing-CA CRL, parsed."""
+    return _call(pki().crl_entries, family)
+
+
+@app.get("/api/lab")
+def lab_status():
+    """Live handshake + HTTPS check against the nginx mTLS lab (when running under docker compose)."""
+    return lab.status()
+
+
+@app.get("/api/bench")
+def bench():
+    if not BENCH_FILE.exists():
+        return {"available": False}
+    return {"available": True, **json.loads(BENCH_FILE.read_text())}
+
+
+@app.get("/", include_in_schema=False)
+def index():
+    return RedirectResponse("/ui/")
+
+
+app.mount("/ui", StaticFiles(directory=ROOT / "dashboard", html=True), name="ui")

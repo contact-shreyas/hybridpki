@@ -17,11 +17,19 @@ services:
 
   api:
     <<: *hybridpki
+    environment:
+      DATA_DIR: /data
+      CRL_BASE_URL: http://api:8000
+      LAB_HOST: lab                 # enables the live lab status panel in the dashboard
+      LAB_CERTS: /demo-out
     depends_on:
       init:
         condition: service_completed_successfully
     volumes:
       - pki-data:/data
+      - ./demo/out:/demo-out:ro     # demo client certs, used only for the live lab check
+      - ./bench:/app/bench:ro       # benchmark results shown in the dashboard
+      - ./dashboard:/app/dashboard:ro
     ports:
       - "${API_PORT:-8800}:8000"   # host port configurable: API_PORT=9000 docker compose up
     healthcheck:

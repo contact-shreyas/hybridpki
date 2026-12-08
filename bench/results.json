@@ -1,0 +1,66 @@
+{
+  "measured_at": "2026-12-08T09:26:23+00:00",
+  "openssl": "OpenSSL 3.5.10 1 Dec 2026 (Library: OpenSSL 3.5.10 1 Dec 2026)",
+  "platform": "x86_64 (Docker, Linux 6.6.87.2-microsoft-standard-WSL2)",
+  "speed_seconds": 5,
+  "algorithms": [
+    {
+      "name": "RSA-2048",
+      "public_key_bytes": 294,
+      "signature_bytes": 256,
+      "cert_bytes": 773,
+      "sign_per_s": 2169,
+      "verify_per_s": 71147
+    },
+    {
+      "name": "ECDSA P-256",
+      "public_key_bytes": 91,
+      "signature_bytes": 72,
+      "cert_bytes": 377,
+      "sign_per_s": 57691,
+      "verify_per_s": 18023
+    },
+    {
+      "name": "ML-DSA-65",
+      "public_key_bytes": 1974,
+      "signature_bytes": 3309,
+      "cert_bytes": 5502,
+      "sign_per_s": 1549,
+      "verify_per_s": 8067
+    }
+  ],
+  "handshakes": [
+    {
+      "endpoint": ":8444 classical",
+      "chain": "ECDSA P-256",
+      "key_exchange": "X25519",
+      "ms": 1.43
+    },
+    {
+      "endpoint": ":8443 post-quantum",
+      "chain": "ML-DSA-65",
+      "key_exchange": "X25519MLKEM768",
+      "ms": 2.91
+    }
+  ],
+  "handshake_rounds": {
+    "classical_ms": [
+      2.04,
+      1.43,
+      1.95,
+      1.42,
+      1.41,
+      1.45,
+      1.41
+    ],
+    "pqc_ms": [
+      2.91,
+      3.05,
+      2.89,
+      2.87,
+      2.9,
+      2.98,
+      2.92
+    ]
+  }
+}
